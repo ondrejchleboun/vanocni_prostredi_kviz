@@ -388,7 +388,7 @@
               Přijaté odpovědi v reálném čase
             </h3>
             <p id="answers-subtitle" class="text-xs sm:text-sm text-slate-400 mt-0.5">
-              Odpovědi vidíte okamžitě. Kliknutím na číslo <strong class="text-slate-200">1–10</strong> udělíte hráči odpovídající počet bodů.
+              Odpovědi vidíte okamžitě. Zvolené body (<strong class="text-slate-200">1–10</strong>) se hráčům připíší a zobrazí až po odkrytí odpovědí.
             </p>
           </div>
           <span id="answers-visibility-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800/80 border border-slate-600/40 text-slate-300">
@@ -583,7 +583,7 @@
       leaderboardRevealed: false,
       showNames: true,
       players: {},   // { "Jana": { name: "Jana", score: 0, joinedAt: ... } }
-      answers: {}    // { "Jana": { name: "Jana", text: "...", time: "20:15", points: 0, isCorrect: false } }
+      answers: {}    // { "Jana": { name: "Jana", text: "...", time: "20:15", points: 0, creditedPoints: 0, isCorrect: false } }
     };
 
     let currentUser = null; // { name: string, isAdmin: boolean }
@@ -620,6 +620,12 @@
       if (!ans) return 0;
       if (typeof ans.points === 'number') return ans.points;
       return ans.isCorrect ? 1 : 0;
+    }
+
+    function getCreditedPoints(ans) {
+      if (!ans) return 0;
+      if (typeof ans.creditedPoints === 'number') return ans.creditedPoints;
+      return 0;
     }
 
     function showToast(message) {
@@ -826,9 +832,30 @@
 
     function adminToggleAnswersReveal() {
       const next = JSON.parse(JSON.stringify(gameState));
-      next.answersRevealed = !next.answersRevealed;
+      const willReveal = !next.answersRevealed;
+      next.answersRevealed = willReveal;
+
+      // Připsání připravených bodů hráčům až při odkrytí odpovědí (případně jejich odečtení při opětovném skrytí)
+      Object.keys(next.answers).forEach((playerKey) => {
+        const ans = next.answers[playerKey];
+        const targetCredit = willReveal ? getAnswerPoints(ans) : 0;
+        const alreadyCredited = getCreditedPoints(ans);
+        const diff = targetCredit - alreadyCredited;
+
+        if (diff !== 0) {
+          if (!next.players[playerKey]) {
+            next.players[playerKey] = { name: ans.name, score: 0, joinedAt: Date.now() };
+          }
+          next.players[playerKey].score = Math.max(0, (next.players[playerKey].score || 0) + diff);
+          ans.creditedPoints = targetCredit;
+        }
+      });
+
       saveState(next);
-      showToast(next.answersRevealed ? 'Odpovědi byly odkryty hráčům!' : 'Odpovědi byly hráčům skryty.');
+      showToast(willReveal
+        ? 'Odpovědi i body byly odkryty a připsány hráčům!'
+        : 'Odpovědi a body za toto kolo byly hráčům skryty.'
+      );
     }
 
     function adminToggleLeaderboardReveal() {
@@ -869,7 +896,6 @@
 
       const prevPoints = getAnswerPoints(ans);
       const targetPoints = prevPoints === newPoints ? 0 : Math.max(0, Math.min(10, Number(newPoints) || 0));
-      const diff = targetPoints - prevPoints;
 
       ans.points = targetPoints;
       ans.isCorrect = targetPoints > 0;
@@ -878,11 +904,23 @@
         next.players[playerKey] = { name: ans.name, score: 0, joinedAt: Date.now() };
       }
 
-      next.players[playerKey].score = Math.max(0, (next.players[playerKey].score || 0) + diff);
+      // Hráči se body reálně připíšou jen tehdy, jsou-li už odpovědi odkryté; jinak čekají na odkrytí
+      const targetCredit = next.answersRevealed ? targetPoints : 0;
+      const alreadyCredited = getCreditedPoints(ans);
+      const diff = targetCredit - alreadyCredited;
+
+      if (diff !== 0) {
+        next.players[playerKey].score = Math.max(0, (next.players[playerKey].score || 0) + diff);
+      }
+      ans.creditedPoints = targetCredit;
+
       saveState(next);
 
       if (targetPoints > 0) {
-        showToast(`${formatPointsLabel(targetPoints)} pro hráče ${ans.name}!`);
+        showToast(next.answersRevealed
+          ? `${formatPointsLabel(targetPoints)} připsáno hráči ${ans.name}!`
+          : `${formatPointsLabel(targetPoints)} připraveno pro ${ans.name} (připíše se po odkrytí).`
+        );
       } else if (prevPoints > 0) {
         showToast(`Body za toto kolo hráči ${ans.name} odebrány.`);
       }
@@ -895,6 +933,7 @@
       });
       Object.keys(next.answers).forEach((k) => {
         next.answers[k].points = 0;
+        next.answers[k].creditedPoints = 0;
         next.answers[k].isCorrect = false;
       });
       saveState(next);
@@ -924,6 +963,7 @@
         text: clean,
         time: formatTimeNow(),
         points: 0,
+        creditedPoints: 0,
         isCorrect: false
       };
       if (!next.players[key]) {
@@ -1033,10 +1073,10 @@
 
       const pill = document.getElementById('answers-visibility-pill');
       if (gameState.answersRevealed) {
-        pill.textContent = 'Pro hráče: Odkryté';
+        pill.textContent = 'Pro hráče: Odkryté (body připsány)';
         pill.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200';
       } else {
-        pill.textContent = 'Pro hráče: Skryté';
+        pill.textContent = 'Pro hráče: Skryté (body čekají na odkrytí)';
         pill.className = 'px-3 py-1 rounded-full text-xs font-bold bg-slate-800/80 border border-slate-600/40 text-slate-300';
       }
 
@@ -1054,6 +1094,7 @@
           const displayName = gameState.showNames ? escapeHtml(ans.name) : `Hráč #${idx + 1}`;
           const pts = getAnswerPoints(ans);
           const hasPoints = pts > 0;
+          const isCredited = gameState.answersRevealed && hasPoints;
 
           const pointButtonsHtml = Array.from({ length: 10 }, (_, i) => {
             const val = i + 1;
@@ -1093,10 +1134,12 @@
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${
                     hasPoints
-                      ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25'
+                      ? (isCredited
+                          ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25'
+                          : 'bg-amber-300/90 text-slate-950 shadow-lg shadow-amber-400/20')
                       : 'bg-slate-800/80 text-slate-400 border border-slate-600/40'
-                  }">
-                    ${hasPoints ? formatPointsLabel(pts) : '0 b.'}
+                  }" title="${hasPoints ? (isCredited ? 'Body už byly hráči připsány' : 'Body jsou připravené a připíšou se po odkrytí odpovědí') : 'Bez bodů'}">
+                    ${hasPoints ? `${formatPointsLabel(pts)}${!isCredited ? ' ⏳' : ''}` : '0 b.'}
                   </span>
                   ${hasPoints ? `
                     <button
