@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vánoční kvíz z gauče</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Plus Jakarta Sans + Inter fallback -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Ikony Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Firebase Realtime Database (compat SDK pro snadnou integraci v jednom souboru) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'Calibri', 'sans-serif'],
+          },
+          colors: {
+            ice: {
+              dark: '#0b192c',
+              mid: '#132a46',
+              accent: '#38bdf8',
+              glow: '#7dd3fc',
+              silver: '#e2e8f0',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Základní zimní low-poly pozadí a glassmorphism */
+    body {
+      background-color: #0b192c;
+      color: #e2e8f0;
+      font-family: 'Plus Jakarta Sans', 'Inter', 'Calibri', sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Jemná geometrická low-poly vrstva */
+    .lowpoly-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background:
+        radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.16), transparent 45%),
+        radial-gradient(circle at 85% 15%, rgba(14, 165, 233, 0.14), transparent 40%),
+        radial-gradient(circle at 50% 90%, rgba(125, 211, 252, 0.12), transparent 50%),
+        linear-gradient(135deg, #07111e 0%, #0b192c 45%, #11243d 100%);
+    }
+
+    .polygon-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    .glass-card {
+      background: rgba(19, 42, 70, 0.58);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(125, 211, 252, 0.18);
+      box-shadow: 0 20px 45px rgba(2, 10, 22, 0.45);
+    }
+
+    .glass-card-strong {
+      background: rgba(15, 34, 58, 0.78);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 24px 60px rgba(2, 10, 22, 0.6);
+    }
+
+    /* Animace objevování karet */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(18px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .animate-in {
+      animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Jemné pulzování při čekání */
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+
+    .pulse-slow {
+      animation: softPulse 2.8s ease-in-out infinite;
+    }
+
+    /* Padající sněhové vločky */
+    .snow-container {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .snowflake {
+      position: absolute;
+      top: -10px;
+      color: rgba(226, 232, 240, 0.55);
+      user-select: none;
+      animation-name: snowfall;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+
+    @keyframes snowfall {
+      0% { transform: translateY(-10vh) translateX(0) rotate(0deg); }
+      100% { transform: translateY(110vh) translateX(25px) rotate(360deg); }
+    }
+
+    /* Zelený glow pro správnou odpověď */
+    .correct-card {
+      border-color: rgba(52, 211, 153, 0.75) !important;
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.18), rgba(15, 34, 58, 0.85)) !important;
+      box-shadow: 0 0 28px rgba(16, 185, 129, 0.25) !important;
+    }
+
+    /* Zlatý/ledový glow pro odhalený žebříček u hráče */
+    .leaderboard-revealed-card {
+      border-color: rgba(251, 191, 36, 0.45) !important;
+      box-shadow: 0 24px 60px rgba(2, 10, 22, 0.65), 0 0 32px rgba(251, 191, 36, 0.12) !important;
+    }
+
+    /* Skrytí scrollbarů u jemných panelů */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(11, 25, 44, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="relative antialiased selection:bg-sky-400/30 selection:text-sky-100">
+
+  <!-- Low-poly pozadí -->
+  <div class="lowpoly-bg"></div>
+  <svg class="polygon-layer" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <polygon points="0,0 320,180 0,380" fill="#1e3a5f" />
+    <polygon points="0,0 480,0 320,180" fill="#163050" />
+    <polygon points="480,0 760,210 320,180" fill="#0f2540" />
+    <polygon points="480,0 1050,0 760,210" fill="#1d4068" />
+    <polygon points="1050,0 1440,0 1180,260" fill="#142d4c" />
+    <polygon points="1050,0 1180,260 760,210" fill="#183659" />
+    <polygon points="1440,0 1440,420 1180,260" fill="#0e223b" />
+    <polygon points="0,380 320,180 420,540" fill="#122a47" />
+    <polygon points="320,180 760,210 420,540" fill="#0c1f36" />
+    <polygon points="760,210 1180,260 980,620" fill="#132d4c" />
+    <polygon points="760,210 980,620 420,540" fill="#0e233d" />
+    <polygon points="1180,260 1440,420 1440,900 980,620" fill="#0b1c31" />
+    <polygon points="0,380 420,540 0,900" fill="#0c1d33" />
+    <polygon points="420,540 980,620 680,900 0,900" fill="#102540" />
+    <polygon points="980,620 1440,900 680,900" fill="#163357" />
+  </svg>
+
+  <!-- Padající sníh -->
+  <div id="snow-container" class="snow-container" aria-hidden="true"></div>
+
+  <!-- Horní stavový řádek (indikátor režimu Firebase / Demo) -->
+  <header class="relative z-20 w-full max-w-6xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-sky-400/20 border border-sky-300/30 flex items-center justify-center text-sky-300 shadow-lg">
+        <i class="fa-solid fa-snowflake"></i>
+      </div>
+      <span class="font-extrabold tracking-tight text-slate-100 text-base sm:text-lg">Vánoční kvíz z gauče</span>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Štítek režimu synchronizace -->
+      <div id="mode-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border backdrop-blur-md">
+        <span id="mode-dot" class="w-2 h-2 rounded-full"></span>
+        <span id="mode-text">Načítám…</span>
+      </div>
+
+      <!-- Tlačítko odhlášení (viditelné po přihlášení) -->
+      <button id="logout-btn" class="hidden items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800/70 hover:bg-slate-700/80 border border-slate-600/50 text-slate-200 transition cursor-pointer">
+        <i class="fa-solid fa-right-from-bracket"></i>
+        <span class="hidden sm:inline">Odhlásit / Změnit jméno</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Hlavní obsah -->
+  <main class="relative z-10 w-full max-w-6xl mx-auto px-4 py-6 sm:py-10">
+
+    <!-- ============================================================
+         1. VSTUPNÍ OBRAZOVKA (LOGIN)
+         ============================================================ -->
+    <section id="login-view" class="min-h-[72vh] flex items-center justify-center">
+      <div class="glass-card-strong w-full max-w-md rounded-3xl p-7 sm:p-9 animate-in">
+        <div class="text-center mb-7">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white text-2xl shadow-lg shadow-sky-500/25">
+            <i class="fa-solid fa-couch"></i>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Vítejte na kvízu!</h1>
+          <p class="text-slate-300 text-sm sm:text-base mt-2">
+            Zadejte své jméno a připojte se do živé rodinné hry.
+          </p>
+        </div>
+
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="username-input" class="block text-xs font-semibold uppercase tracking-wider text-sky-300 mb-2">
+              Jméno hráče
+            </label>
+            <input
+              id="username-input"
+              type="text"
+              maxlength="24"
+              autocomplete="off"
+              placeholder="Např. Jana, Petr, Tým Gauč…"
+              class="w-full px-4 py-3.5 rounded-2xl bg-slate-900/70 border border-sky-300/25 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:border-transparent transition text-base"
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-3.5 px-6 rounded-2xl font-bold text-slate-950 bg-gradient-to-r from-sky-300 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.99] transition shadow-lg shadow-sky-400/25 flex items-center justify-center gap-2 text-base cursor-pointer"
+          >
+            <span>Vstoupit do hry</span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </form>
+
+        <div class="mt-6 pt-5 border-t border-sky-200/10 text-xs text-slate-400 flex items-start gap-2.5">
+          <i class="fa-solid fa-circle-info text-sky-400 mt-0.5"></i>
+          <p>
+            Tip pro vyzkoušení: Otevřete tuto stránku ve dvou záložkách vedle sebe. V jedné se přihlaste jako <strong class="text-slate-200">admin</strong>, v druhé jako libovolný hráč.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         2. ADMIN OVLÁDACÍ PANEL
+         ============================================================ -->
+    <section id="admin-view" class="hidden space-y-6 animate-in">
+      <!-- Horní lišta statistik -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-5 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-sky-300">Stav kola</p>
+            <p id="admin-round-status" class="text-lg font-extrabold text-white mt-1">Skryté (Čekání)</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-sky-400/15 border border-sky-300/25 flex items-center justify-center text-sky-300 text-lg">
+            <i id="admin-round-icon" class="fa-solid fa-eye-slash"></i>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-sky-300">Odevzdané odpovědi</p>
+            <p id="admin-answer-counter" class="text-lg font-extrabold text-white mt-1">Odpovědělo: 0 / 0</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-emerald-400/15 border border-emerald-300/25 flex items-center justify-center text-emerald-300 text-lg">
+            <i class="fa-solid fa-comments"></i>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 flex items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-sky-300">Připojení hráči</p>
+            <p id="admin-player-count" class="text-lg font-extrabold text-white mt-1">0 hráčů</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="toggle-leaderboard-btn" class="px-3.5 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-trophy"></i>
+              <span>Žebříček</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Formulář pro otázku a ovládání -->
+      <div class="glass-card-strong rounded-3xl p-5 sm:p-7">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <h2 class="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i>
+            Moderátorský pult
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Indikátor stavu žebříčku pro hráče -->
+            <span id="admin-leaderboard-status-pill" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900/60 border border-sky-200/15 text-slate-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-trophy"></i>
+              <span>Žebříček hráčům: Skrytý</span>
+            </span>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/60 border border-sky-200/15 text-xs font-semibold text-slate-200 cursor-pointer select-none">
+              <input id="show-names-toggle" type="checkbox" class="accent-sky-400 w-4 h-4" checked />
+              <span>Zobrazit jména u odpovědí</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2">
+            <label for="question-input" class="block text-xs font-semibold uppercase tracking-wider text-sky-300 mb-1.5">
+              Text otázky nebo filmová hláška
+            </label>
+            <textarea
+              id="question-input"
+              rows="2"
+              placeholder="Např.: „Teď mám kulomet. Ho, ho, ho.“ — Z jakého je to filmu a kdo to řekl?"
+              class="w-full px-4 py-3 rounded-2xl bg-slate-900/75 border border-sky-300/25 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400 resize-none transition"
+            ></textarea>
+          </div>
+          <div>
+            <label for="hint-input" class="block text-xs font-semibold uppercase tracking-wider text-sky-300 mb-1.5">
+              Nápověda (volitelná)
+            </label>
+            <textarea
+              id="hint-input"
+              rows="2"
+              placeholder="Např.: Akční klasika v mrakodrapu"
+              class="w-full px-4 py-3 rounded-2xl bg-slate-900/75 border border-sky-300/25 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400 resize-none transition"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-3 mt-5">
+          <button id="reveal-question-btn" class="px-5 py-3 rounded-2xl font-bold text-slate-950 bg-gradient-to-r from-sky-300 to-cyan-300 hover:brightness-110 active:scale-[0.98] transition shadow-lg shadow-sky-400/20 flex items-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-eye"></i>
+            <span>Odkrýt otázku hráčům</span>
+          </button>
+
+          <button id="lock-round-btn" class="px-5 py-3 rounded-2xl font-bold text-white bg-slate-700/80 hover:bg-slate-600/80 border border-slate-500/40 transition flex items-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-lock"></i>
+            <span>Skrýt / Zamknout kolo</span>
+          </button>
+
+          <button id="reveal-answers-btn" class="px-5 py-3 rounded-2xl font-bold text-white bg-emerald-600/85 hover:bg-emerald-500 border border-emerald-400/40 transition flex items-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-sparkles"></i>
+            <span>Odkrýt odpovědi v grafice</span>
+          </button>
+
+          <!-- Nové tlačítko pro odhalení žebříčku hráčům -->
+          <button id="reveal-leaderboard-btn" class="px-5 py-3 rounded-2xl font-bold text-amber-100 bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/40 transition flex items-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-trophy"></i>
+            <span>Odhalit žebříček hráčům</span>
+          </button>
+
+          <button id="new-round-btn" class="px-5 py-3 rounded-2xl font-bold text-rose-200 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 transition flex items-center gap-2 ml-auto cursor-pointer">
+            <i class="fa-solid fa-rotate-right"></i>
+            <span>Nové kolo / Smazat odpovědi</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Živá grafika odpovědí -->
+      <div class="glass-card rounded-3xl p-5 sm:p-7">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h3 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+              <i class="fa-solid fa-layer-group text-sky-400"></i>
+              Přijaté odpovědi v reálném čase
+            </h3>
+            <p id="answers-subtitle" class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Kliknutím na hvězdičku u karty udělíte hráči +1 bod.
+            </p>
+          </div>
+          <span id="answers-visibility-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800/80 border border-slate-600/40 text-slate-300">
+            Odpovědi skryté
+          </span>
+        </div>
+
+        <div id="admin-answers-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Karty odpovědí se generují dynamicky přes JS -->
+        </div>
+
+        <div id="admin-no-answers" class="text-center py-12 text-slate-400">
+          <i class="fa-regular fa-paper-plane text-4xl text-sky-400/40 mb-3"></i>
+          <p class="font-semibold text-slate-300">Zatím nepřišly žádné odpovědi</p>
+          <p class="text-sm mt-1">Odkryjte otázku hráčům a sledujte, jak se odpovědi objevují naživo.</p>
+        </div>
+      </div>
+
+      <!-- Žebříček (Leaderboard) – rozbalitelný panel -->
+      <div id="leaderboard-panel" class="hidden glass-card-strong rounded-3xl p-5 sm:p-7 animate-in">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-3">
+            <h3 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+              <i class="fa-solid fa-trophy text-amber-400"></i>
+              Žebříček hráčů
+            </h3>
+            <span id="leaderboard-panel-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 border border-slate-600/50 text-slate-300">
+              Skrytý pro hráče
+            </span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button id="panel-reveal-leaderboard-btn" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-eye"></i>
+              <span>Odhalit hráčům</span>
+            </button>
+            <button id="reset-scores-btn" class="text-xs font-semibold text-rose-300 hover:text-rose-200 underline cursor-pointer">
+              Vynulovat body
+            </button>
+          </div>
+        </div>
+        <div id="leaderboard-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         3. ROZHRANÍ PRO HRÁČE
+         ============================================================ -->
+    <section id="player-view" class="hidden max-w-2xl mx-auto space-y-6 animate-in">
+      <!-- Hlavička hráče -->
+      <div class="glass-card rounded-2xl px-5 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sky-400/20 border border-sky-300/30 flex items-center justify-center text-sky-300 font-extrabold">
+            <i class="fa-solid fa-user"></i>
+          </div>
+          <div>
+            <p class="text-xs text-sky-300 font-semibold uppercase tracking-wider">Hráč</p>
+            <p id="player-display-name" class="font-extrabold text-white text-base leading-tight">—</p>
+          </div>
+        </div>
+
+        <div class="text-right">
+          <p class="text-xs text-sky-300 font-semibold uppercase tracking-wider">Moje skóre</p>
+          <p id="player-score" class="font-extrabold text-amber-300 text-lg leading-tight">0 b.</p>
+        </div>
+      </div>
+
+      <!-- Čekací obrazovka -->
+      <div id="player-waiting" class="glass-card-strong rounded-3xl p-8 sm:p-12 text-center animate-in">
+        <div class="w-20 h-20 mx-auto mb-5 rounded-3xl bg-sky-400/15 border border-sky-300/25 flex items-center justify-center text-sky-300 text-3xl pulse-slow">
+          <i class="fa-solid fa-snowflake"></i>
+        </div>
+        <h2 class="text-2xl font-extrabold text-white">Chvíli strpení…</h2>
+        <p class="text-slate-300 mt-2 text-base">
+          Čekáme, až moderátor odkryje další otázku…
+        </p>
+      </div>
+
+      <!-- Aktivní otázka -->
+      <div id="player-question-card" class="hidden glass-card-strong rounded-3xl p-6 sm:p-8 animate-in">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/30 text-sky-300 text-xs font-bold uppercase tracking-wider mb-4">
+          <i class="fa-solid fa-circle-question"></i>
+          <span id="player-round-label">Kolo 1</span>
+        </div>
+
+        <h2 id="player-question-text" class="text-2xl sm:text-3xl font-extrabold text-white leading-snug">
+          —
+        </h2>
+
+        <div id="player-hint-box" class="hidden mt-4 px-4 py-3 rounded-2xl bg-sky-950/60 border border-sky-300/20 text-sky-200 text-sm flex items-start gap-2.5">
+          <i class="fa-regular fa-lightbulb text-amber-300 mt-0.5"></i>
+          <span id="player-hint-text"></span>
+        </div>
+
+        <!-- Formulář odpovědi -->
+        <form id="player-answer-form" class="mt-6 space-y-4">
+          <div>
+            <label for="player-answer-input" class="block text-xs font-semibold uppercase tracking-wider text-sky-300 mb-2">
+              Vaše odpověď
+            </label>
+            <textarea
+              id="player-answer-input"
+              rows="2"
+              maxlength="160"
+              placeholder="Napište odpověď…"
+              class="w-full px-4 py-3.5 rounded-2xl bg-slate-900/75 border border-sky-300/25 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400 resize-none text-base transition"
+              required
+            ></textarea>
+          </div>
+
+          <button
+            id="submit-answer-btn"
+            type="submit"
+            class="w-full py-4 px-6 rounded-2xl font-extrabold text-slate-950 bg-gradient-to-r from-sky-300 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.99] transition shadow-lg shadow-sky-400/25 flex items-center justify-center gap-2 text-base cursor-pointer"
+          >
+            <i class="fa-solid fa-paper-plane"></i>
+            <span>Odeslat odpověď</span>
+          </button>
+        </form>
+
+        <!-- Potvrzení po odeslání -->
+        <div id="player-submitted-box" class="hidden mt-6 p-5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-center animate-in">
+          <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-emerald-400/20 text-emerald-300 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-check"></i>
+          </div>
+          <p class="font-extrabold text-emerald-200 text-lg">Odpověď odeslána!</p>
+          <p class="text-slate-300 text-sm mt-1">Čekáme na ostatní hráče a vyhodnocení…</p>
+          <p class="mt-3 text-xs text-slate-400">
+            Vaše odpověď: <strong id="player-sent-text" class="text-white"></strong>
+          </p>
+        </div>
+      </div>
+
+      <!-- Výsledky kola (zobrazí se hráči, když admin odkryje odpovědi) -->
+      <div id="player-results-panel" class="hidden glass-card rounded-3xl p-6 animate-in">
+        <h3 class="text-lg font-extrabold text-white mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-square-poll-vertical text-sky-400"></i>
+          Výsledky tohoto kola
+        </h3>
+        <div id="player-results-list" class="space-y-3"></div>
+      </div>
+
+      <!-- Odhalený žebříček pro hráče (zobrazí se, když admin odhalí žebříček) -->
+      <div id="player-leaderboard-panel" class="hidden glass-card-strong leaderboard-revealed-card rounded-3xl p-6 sm:p-7 animate-in">
+        <div class="flex items-center justify-between gap-3 mb-4">
+          <h3 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2.5">
+            <i class="fa-solid fa-trophy text-amber-400"></i>
+            Aktuální pořadí hráčů
+          </h3>
+          <span class="px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 text-xs font-bold">
+            Žebříček
+          </span>
+        </div>
+        <div id="player-leaderboard-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Vlastní toast notifikace (místo alert) -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl glass-card-strong text-sm font-semibold text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-300 translate-y-4"></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * KONFIGURACE FIREBASE REALTIME DATABASE
+     * -------------------------------------------------------------------------
+     * Pro živou hru přes internet na více telefonech vytvořte projekt ve
+     * Firebase Console (console.firebase.google.com), zapněte Realtime Database
+     * a vložte své údaje do objektu níže.
+     *
+     * Pokud necháte výchozí hodnoty ("VAS_API_KEY" apod.), aplikace se
+     * automaticky přepne do režimu "Demo (lokálně)" přes localStorage a
+     * BroadcastChannel – můžete ji hned otestovat ve dvou záložkách!
+     * =========================================================================
+     */
+    const firebaseConfig = {
+  apiKey: "AIzaSyAyVrfQ-CIUlxJpQ7TC7BadZs3aFj44bEc",
+  authDomain: "vanocni-hra-eeece.firebaseapp.com",
+  databaseURL: "https://vanocni-hra-eeece-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "vanocni-hra-eeece",
+  storageBucket: "vanocni-hra-eeece.firebasestorage.app",
+  messagingSenderId: "440276362935",
+  appId: "1:440276362935:web:2b0f7ebc396ec97518cf32",
+  measurementId: "G-T2PCQCLPK7"
+};
+
+    const STORAGE_KEY_STATE = 'vanocni_kviz_state_v1';
+    const STORAGE_KEY_USER = 'vanocni_kviz_user_v1';
+    const CHANNEL_NAME = 'vanocni_kviz_channel_v1';
+
+    // Výchozí stav hry
+    const DEFAULT_STATE = {
+      roundNumber: 1,
+      questionText: '',
+      hintText: '',
+      isRevealed: false,
+      isLocked: false,
+      answersRevealed: false,
+      leaderboardRevealed: false,
+      showNames: true,
+      players: {},   // { "Jana": { name: "Jana", score: 0, joinedAt: ... } }
+      answers: {}    // { "Jana": { name: "Jana", text: "...", time: "20:15", isCorrect: false } }
+    };
+
+    let currentUser = null; // { name: string, isAdmin: boolean }
+    let gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let useFirebase = false;
+    let dbRef = null;
+    let broadcastChannel = null;
+    let toastTimer = null;
+
+    // =========================================================================
+    // POMOCNÉ FUNKCE
+    // =========================================================================
+    function sanitizeKey(name) {
+      return name.trim().replace(/[.#$\[\]/]/g, '_');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function formatTimeNow() {
+      return new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+      }, 2800);
+    }
+
+    function createSnowflakes() {
+      const container = document.getElementById('snow-container');
+      const count = window.innerWidth < 640 ? 22 : 38;
+      for (let i = 0; i < count; i++) {
+        const flake = document.createElement('div');
+        flake.className = 'snowflake';
+        flake.textContent = i % 3 === 0 ? '❄' : '•';
+        const size = Math.random() * 12 + 8;
+        flake.style.fontSize = size + 'px';
+        flake.style.left = Math.random() * 100 + 'vw';
+        flake.style.animationDuration = (Math.random() * 10 + 9) + 's';
+        flake.style.animationDelay = (Math.random() * 10) + 's';
+        flake.style.opacity = (Math.random() * 0.45 + 0.2).toFixed(2);
+        container.appendChild(flake);
+      }
+    }
+
+    function updateModeBadge() {
+      const badge = document.getElementById('mode-badge');
+      const dot = document.getElementById('mode-dot');
+      const text = document.getElementById('mode-text');
+
+      if (useFirebase) {
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border backdrop-blur-md bg-emerald-500/15 border-emerald-400/40 text-emerald-200';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = 'Živě (Firebase)';
+      } else {
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border backdrop-blur-md bg-sky-500/15 border-sky-300/35 text-sky-200';
+        dot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        text.textContent = 'Demo (lokálně)';
+      }
+    }
+
+    // =========================================================================
+    // SYNCHRONIZACE STAVU (Firebase NEBO localStorage + BroadcastChannel)
+    // =========================================================================
+    function initSync() {
+      const isConfigured =
+        FIREBASE_CONFIG.apiKey &&
+        !FIREBASE_CONFIG.apiKey.includes('VAS_API_KEY') &&
+        FIREBASE_CONFIG.databaseURL &&
+        !FIREBASE_CONFIG.databaseURL.includes('VAS_PROJEKT');
+
+      if (isConfigured && typeof firebase !== 'undefined') {
+        try {
+          firebase.initializeApp(FIREBASE_CONFIG);
+          dbRef = firebase.database().ref('vanocni_kviz');
+          useFirebase = true;
+
+          dbRef.on('value', (snapshot) => {
+            const val = snapshot.val();
+            gameState = normalizeState(val);
+            renderApp();
+          });
+        } catch (err) {
+          console.error('Chyba při inicializaci Firebase, přepínám na lokální režim:', err);
+          useFirebase = false;
+        }
+      }
+
+      if (!useFirebase) {
+        // Načtení z localStorage
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY_STATE);
+          if (saved) gameState = normalizeState(JSON.parse(saved));
+        } catch (e) {
+          gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+
+        // Propojení záložek v prohlížeči přes BroadcastChannel
+        if ('BroadcastChannel' in window) {
+          broadcastChannel = new BroadcastChannel(CHANNEL_NAME);
+          broadcastChannel.onmessage = (event) => {
+            if (event.data && event.data.type === 'STATE_UPDATE') {
+              gameState = normalizeState(event.data.state);
+              renderApp();
+            }
+          };
+        }
+
+        // Záložní posluchač storage eventu
+        window.addEventListener('storage', (e) => {
+          if (e.key === STORAGE_KEY_STATE && e.newValue) {
+            gameState = normalizeState(JSON.parse(e.newValue));
+            renderApp();
+          }
+        });
+      }
+
+      updateModeBadge();
+    }
+
+    function normalizeState(raw) {
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      return {
+        ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+        ...raw,
+        players: raw.players || {},
+        answers: raw.answers || {}
+      };
+    }
+
+    function saveState(nextState) {
+      gameState = normalizeState(nextState);
+      if (useFirebase && dbRef) {
+        dbRef.set(gameState).catch((err) => {
+          console.error('Chyba zápisu do Firebase:', err);
+          showToast('Chyba synchronizace s databází.');
+        });
+      } else {
+        try {
+          localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(gameState));
+        } catch (e) {
+          console.error('Nelze uložit do localStorage:', e);
+        }
+        if (broadcastChannel) {
+          broadcastChannel.postMessage({ type: 'STATE_UPDATE', state: gameState });
+        }
+        renderApp();
+      }
+    }
+
+    // =========================================================================
+    // PŘIHLÁŠENÍ A ODHLÁŠENÍ
+    // =========================================================================
+    function restoreUser() {
+      try {
+        const saved = sessionStorage.getItem(STORAGE_KEY_USER) || localStorage.getItem(STORAGE_KEY_USER);
+        if (saved) {
+          currentUser = JSON.parse(saved);
+        }
+      } catch (e) {
+        currentUser = null;
+      }
+    }
+
+    function login(rawName) {
+      const name = rawName.trim();
+      if (!name) return;
+
+      const isAdmin = name.toLowerCase() === 'admin';
+      currentUser = { name: isAdmin ? 'Admin' : name, isAdmin };
+      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(currentUser));
+      sessionStorage.setItem(STORAGE_KEY_USER, JSON.stringify(currentUser));
+
+      if (!isAdmin) {
+        const key = sanitizeKey(name);
+        const existing = gameState.players[key];
+        const next = JSON.parse(JSON.stringify(gameState));
+        next.players[key] = {
+          name,
+          score: existing ? existing.score : 0,
+          joinedAt: existing ? existing.joinedAt : Date.now()
+        };
+        saveState(next);
+      }
+
+      renderApp();
+      showToast(isAdmin ? 'Přihlášeno jako moderátor (Admin).' : `Vítejte ve hře, ${name}!`);
+    }
+
+    function logout() {
+      currentUser = null;
+      localStorage.removeItem(STORAGE_KEY_USER);
+      sessionStorage.removeItem(STORAGE_KEY_USER);
+      renderApp();
+    }
+
+    // =========================================================================
+    // AKCE ADMINA
+    // =========================================================================
+    function adminRevealQuestion() {
+      const q = document.getElementById('question-input').value.trim();
+      const h = document.getElementById('hint-input').value.trim();
+      if (!q) {
+        showToast('Nejprve napište text otázky.');
+        document.getElementById('question-input').focus();
+        return;
+      }
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.questionText = q;
+      next.hintText = h;
+      next.isRevealed = true;
+      next.isLocked = false;
+      saveState(next);
+      showToast('Otázka odkryta všem hráčům!');
+    }
+
+    function adminLockRound() {
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.isLocked = !next.isLocked;
+      saveState(next);
+      showToast(next.isLocked ? 'Kolo je zamčeno.' : 'Kolo je znovu odemčeno.');
+    }
+
+    function adminToggleAnswersReveal() {
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.answersRevealed = !next.answersRevealed;
+      saveState(next);
+      showToast(next.answersRevealed ? 'Odpovědi byly odkryty v grafice!' : 'Odpovědi byly skryty.');
+    }
+
+    function adminToggleLeaderboardReveal() {
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.leaderboardRevealed = !next.leaderboardRevealed;
+      saveState(next);
+      showToast(next.leaderboardRevealed
+        ? 'Žebříček byl odhalen všem hráčům!'
+        : 'Žebříček byl hráčům skryt.'
+      );
+    }
+
+    function adminNewRound() {
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.roundNumber = (next.roundNumber || 1) + 1;
+      next.questionText = '';
+      next.hintText = '';
+      next.isRevealed = false;
+      next.isLocked = false;
+      next.answersRevealed = false;
+      next.answers = {};
+      saveState(next);
+      document.getElementById('question-input').value = '';
+      document.getElementById('hint-input').value = '';
+      showToast(`Spuštěno nové kolo (${next.roundNumber}).`);
+    }
+
+    function adminToggleShowNames(checked) {
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.showNames = checked;
+      saveState(next);
+    }
+
+    function adminToggleCorrectAnswer(playerKey) {
+      const next = JSON.parse(JSON.stringify(gameState));
+      const ans = next.answers[playerKey];
+      if (!ans) return;
+
+      const wasCorrect = !!ans.isCorrect;
+      ans.isCorrect = !wasCorrect;
+
+      if (!next.players[playerKey]) {
+        next.players[playerKey] = { name: ans.name, score: 0, joinedAt: Date.now() };
+      }
+
+      if (!wasCorrect) {
+        next.players[playerKey].score = (next.players[playerKey].score || 0) + 1;
+        showToast(`+1 bod pro hráče ${ans.name}!`);
+      } else {
+        next.players[playerKey].score = Math.max(0, (next.players[playerKey].score || 0) - 1);
+      }
+
+      saveState(next);
+    }
+
+    function adminResetScores() {
+      const next = JSON.parse(JSON.stringify(gameState));
+      Object.keys(next.players).forEach((k) => {
+        next.players[k].score = 0;
+      });
+      Object.keys(next.answers).forEach((k) => {
+        next.answers[k].isCorrect = false;
+      });
+      saveState(next);
+      showToast('Všechny body byly vynulovány.');
+    }
+
+    // =========================================================================
+    // AKCE HRÁČE
+    // =========================================================================
+    function playerSubmitAnswer(text) {
+      const clean = text.trim();
+      if (!clean || !currentUser || currentUser.isAdmin) return;
+      if (!gameState.isRevealed || gameState.isLocked) {
+        showToast('Odpovědi teď nelze odeslat.');
+        return;
+      }
+
+      const key = sanitizeKey(currentUser.name);
+      if (gameState.answers[key]) {
+        showToast('Pro toto kolo jste již odpověděl/a.');
+        return;
+      }
+
+      const next = JSON.parse(JSON.stringify(gameState));
+      next.answers[key] = {
+        name: currentUser.name,
+        text: clean,
+        time: formatTimeNow(),
+        isCorrect: false
+      };
+      if (!next.players[key]) {
+        next.players[key] = { name: currentUser.name, score: 0, joinedAt: Date.now() };
+      }
+      saveState(next);
+      document.getElementById('player-answer-input').value = '';
+      showToast('Odpověď úspěšně odeslána!');
+    }
+
+    // =========================================================================
+    // VYKRESLOVÁNÍ ROZHRANÍ
+    // =========================================================================
+    function renderApp() {
+      const loginView = document.getElementById('login-view');
+      const adminView = document.getElementById('admin-view');
+      const playerView = document.getElementById('player-view');
+      const logoutBtn = document.getElementById('logout-btn');
+
+      if (!currentUser) {
+        loginView.classList.remove('hidden');
+        adminView.classList.add('hidden');
+        playerView.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+        logoutBtn.classList.remove('inline-flex');
+        return;
+      }
+
+      loginView.classList.add('hidden');
+      logoutBtn.classList.remove('hidden');
+      logoutBtn.classList.add('inline-flex');
+
+      if (currentUser.isAdmin) {
+        adminView.classList.remove('hidden');
+        playerView.classList.add('hidden');
+        renderAdmin();
+      } else {
+        adminView.classList.add('hidden');
+        playerView.classList.remove('hidden');
+        renderPlayer();
+      }
+    }
+
+    function renderAdmin() {
+      const playerKeys = Object.keys(gameState.players);
+      const answerKeys = Object.keys(gameState.answers);
+
+      // Stav kola
+      const statusEl = document.getElementById('admin-round-status');
+      const iconEl = document.getElementById('admin-round-icon');
+      if (!gameState.isRevealed) {
+        statusEl.textContent = `Kolo ${gameState.roundNumber}: Skryté`;
+        iconEl.className = 'fa-solid fa-eye-slash';
+      } else if (gameState.isLocked) {
+        statusEl.textContent = `Kolo ${gameState.roundNumber}: Zamčeno`;
+        iconEl.className = 'fa-solid fa-lock text-amber-300';
+      } else {
+        statusEl.textContent = `Kolo ${gameState.roundNumber}: Aktivní`;
+        iconEl.className = 'fa-solid fa-circle-dot text-emerald-300';
+      }
+
+      document.getElementById('admin-answer-counter').textContent = `Odpovědělo: ${answerKeys.length} / ${playerKeys.length}`;
+      document.getElementById('admin-player-count').textContent = `${playerKeys.length} ${playerKeys.length === 1 ? 'hráč' : (playerKeys.length >= 2 && playerKeys.length <= 4 ? 'hráči' : 'hráčů')}`;
+      document.getElementById('show-names-toggle').checked = !!gameState.showNames;
+
+      const lockBtn = document.getElementById('lock-round-btn');
+      lockBtn.innerHTML = gameState.isLocked
+        ? '<i class="fa-solid fa-unlock"></i><span>Odemknout kolo</span>'
+        : '<i class="fa-solid fa-lock"></i><span>Skrýt / Zamknout kolo</span>';
+
+      const revealBtn = document.getElementById('reveal-answers-btn');
+      revealBtn.innerHTML = gameState.answersRevealed
+        ? '<i class="fa-solid fa-eye-slash"></i><span>Skrýt odpovědi</span>'
+        : '<i class="fa-solid fa-sparkles"></i><span>Odkrýt odpovědi v grafice</span>';
+
+      // Stav odhalení žebříčku hráčům v admin ovládání
+      const lbRevealBtn = document.getElementById('reveal-leaderboard-btn');
+      const panelLbRevealBtn = document.getElementById('panel-reveal-leaderboard-btn');
+      const lbStatusPill = document.getElementById('admin-leaderboard-status-pill');
+      const lbPanelBadge = document.getElementById('leaderboard-panel-badge');
+
+      if (gameState.leaderboardRevealed) {
+        lbRevealBtn.innerHTML = '<i class="fa-solid fa-eye-slash"></i><span>Skrýt žebříček hráčům</span>';
+        lbRevealBtn.className = 'px-5 py-3 rounded-2xl font-bold text-slate-950 bg-gradient-to-r from-amber-300 to-yellow-300 hover:brightness-110 transition shadow-lg shadow-amber-400/20 flex items-center gap-2 cursor-pointer';
+
+        panelLbRevealBtn.innerHTML = '<i class="fa-solid fa-eye-slash"></i><span>Skrýt hráčům</span>';
+        panelLbRevealBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition flex items-center gap-1.5 cursor-pointer';
+
+        lbStatusPill.innerHTML = '<i class="fa-solid fa-trophy text-amber-300"></i><span>Žebříček hráčům: Odhalen</span>';
+        lbStatusPill.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/15 border border-amber-400/35 text-amber-200 flex items-center gap-1.5';
+
+        lbPanelBadge.textContent = 'Viditelný pro hráče';
+        lbPanelBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 border border-amber-400/40 text-amber-200';
+      } else {
+        lbRevealBtn.innerHTML = '<i class="fa-solid fa-trophy"></i><span>Odhalit žebříček hráčům</span>';
+        lbRevealBtn.className = 'px-5 py-3 rounded-2xl font-bold text-amber-100 bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/40 transition flex items-center gap-2 cursor-pointer';
+
+        panelLbRevealBtn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Odhalit hráčům</span>';
+        panelLbRevealBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 transition flex items-center gap-1.5 cursor-pointer';
+
+        lbStatusPill.innerHTML = '<i class="fa-solid fa-trophy"></i><span>Žebříček hráčům: Skrytý</span>';
+        lbStatusPill.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900/60 border border-sky-200/15 text-slate-400 flex items-center gap-1.5';
+
+        lbPanelBadge.textContent = 'Skrytý pro hráče';
+        lbPanelBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 border border-slate-600/50 text-slate-300';
+      }
+
+      const pill = document.getElementById('answers-visibility-pill');
+      if (gameState.answersRevealed) {
+        pill.textContent = 'Odpovědi odkryté';
+        pill.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200';
+      } else {
+        pill.textContent = 'Odpovědi skryté';
+        pill.className = 'px-3 py-1 rounded-full text-xs font-bold bg-slate-800/80 border border-slate-600/40 text-slate-300';
+      }
+
+      // Grid karet odpovědí
+      const grid = document.getElementById('admin-answers-grid');
+      const empty = document.getElementById('admin-no-answers');
+
+      if (answerKeys.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = answerKeys.map((key, idx) => {
+          const ans = gameState.answers[key];
+          const displayName = gameState.showNames ? escapeHtml(ans.name) : `Hráč #${idx + 1}`;
+          const isCorrect = !!ans.isCorrect;
+
+          return `
+            <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 animate-in transition-all ${isCorrect ? 'correct-card' : 'hover:border-sky-300/40'}">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-extrabold text-white text-base flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full ${isCorrect ? 'bg-emerald-400' : 'bg-sky-400'}"></span>
+                    ${displayName}
+                  </p>
+                  <p class="text-[11px] text-slate-400 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(ans.time)}</p>
+                </div>
+                <button
+                  onclick="adminToggleCorrectAnswer('${key}')"
+                  title="Označit jako správnou (+1 bod)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${isCorrect ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25' : 'bg-slate-800/80 text-slate-300 hover:bg-amber-400/20 hover:text-amber-200 border border-slate-600/40'}"
+                >
+                  <i class="fa-solid fa-star"></i>
+                  <span>${isCorrect ? '+1' : 'Bod'}</span>
+                </button>
+              </div>
+
+              <div class="rounded-xl bg-slate-950/50 border border-sky-200/10 p-3.5 text-slate-100 text-sm sm:text-base font-medium leading-relaxed break-words">
+                ${gameState.answersRevealed
+                  ? escapeHtml(ans.text)
+                  : '<span class="text-slate-400 italic"><i class="fa-solid fa-lock mr-1.5 text-xs"></i>Skryto (klikněte na „Odkrýt odpovědi“)</span>'
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Žebříček u admina
+      const lbList = document.getElementById('leaderboard-list');
+      const sorted = Object.values(gameState.players).sort((a, b) => (b.score || 0) - (a.score || 0));
+      if (sorted.length === 0) {
+        lbList.innerHTML = '<p class="text-sm text-slate-400">Zatím nejsou připojeni žádní hráči.</p>';
+      } else {
+        lbList.innerHTML = sorted.map((p, i) => {
+          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+          return `
+            <div class="flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-900/60 border border-sky-200/10">
+              <div class="flex items-center gap-3">
+                <span class="w-7 text-center font-extrabold text-amber-300">${medal}</span>
+                <span class="font-bold text-white">${escapeHtml(p.name)}</span>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-sky-400/15 text-sky-200 font-extrabold text-sm">${p.score || 0} b.</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderPlayer() {
+      const key = sanitizeKey(currentUser.name);
+      const playerObj = gameState.players[key];
+      const myAnswer = gameState.answers[key];
+
+      document.getElementById('player-display-name').textContent = currentUser.name;
+      document.getElementById('player-score').textContent = `${playerObj ? (playerObj.score || 0) : 0} b.`;
+
+      const waiting = document.getElementById('player-waiting');
+      const qCard = document.getElementById('player-question-card');
+      const form = document.getElementById('player-answer-form');
+      const submittedBox = document.getElementById('player-submitted-box');
+      const resultsPanel = document.getElementById('player-results-panel');
+      const playerLeaderboardPanel = document.getElementById('player-leaderboard-panel');
+
+      if (!gameState.isRevealed) {
+        waiting.classList.remove('hidden');
+        qCard.classList.add('hidden');
+      } else {
+        waiting.classList.add('hidden');
+        qCard.classList.remove('hidden');
+        document.getElementById('player-round-label').textContent = `Kolo ${gameState.roundNumber}`;
+        document.getElementById('player-question-text').textContent = gameState.questionText;
+
+        const hintBox = document.getElementById('player-hint-box');
+        if (gameState.hintText) {
+          hintBox.classList.remove('hidden');
+          document.getElementById('player-hint-text').textContent = gameState.hintText;
+        } else {
+          hintBox.classList.add('hidden');
+        }
+
+        if (myAnswer) {
+          form.classList.add('hidden');
+          submittedBox.classList.remove('hidden');
+          document.getElementById('player-sent-text').textContent = myAnswer.text;
+        } else if (gameState.isLocked) {
+          form.classList.add('hidden');
+          submittedBox.classList.remove('hidden');
+          document.getElementById('player-sent-text').textContent = '(Kolo bylo zamčeno)';
+        } else {
+          form.classList.remove('hidden');
+          submittedBox.classList.add('hidden');
+        }
+      }
+
+      // Výsledky kola pro hráče (jakmile admin odkryje odpovědi)
+      if (gameState.answersRevealed && Object.keys(gameState.answers).length > 0) {
+        resultsPanel.classList.remove('hidden');
+        const list = document.getElementById('player-results-list');
+        list.innerHTML = Object.values(gameState.answers).map((ans, idx) => {
+          const name = gameState.showNames ? escapeHtml(ans.name) : `Hráč #${idx + 1}`;
+          return `
+            <div class="rounded-2xl px-4 py-3.5 border ${ans.isCorrect ? 'correct-card' : 'bg-slate-900/55 border-sky-200/10'} flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold ${ans.isCorrect ? 'text-emerald-300' : 'text-sky-300'}">${name}</p>
+                <p class="text-white text-sm sm:text-base mt-0.5">${escapeHtml(ans.text)}</p>
+              </div>
+              ${ans.isCorrect ? '<span class="text-emerald-300 text-xs font-extrabold whitespace-nowrap"><i class="fa-solid fa-star mr-1"></i>+1 bod</span>' : ''}
+            </div>
+          `;
+        }).join('');
+      } else {
+        resultsPanel.classList.add('hidden');
+      }
+
+      // Odhalený žebříček pro hráče (jakmile admin odhalí žebříček)
+      const sortedPlayers = Object.entries(gameState.players)
+        .map(([pKey, pVal]) => ({ key: pKey, ...pVal }))
+        .sort((a, b) => (b.score || 0) - (a.score || 0));
+
+      if (gameState.leaderboardRevealed && sortedPlayers.length > 0) {
+        playerLeaderboardPanel.classList.remove('hidden');
+        const pLbList = document.getElementById('player-leaderboard-list');
+        pLbList.innerHTML = sortedPlayers.map((p, i) => {
+          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+          const isMe = p.key === key;
+          const rowClass = isMe
+            ? 'bg-sky-400/20 border-sky-300/60 shadow-lg shadow-sky-400/10'
+            : i === 0
+              ? 'bg-amber-400/10 border-amber-300/30'
+              : 'bg-slate-900/60 border-sky-200/10';
+
+          return `
+            <div class="flex items-center justify-between px-4 py-3.5 rounded-2xl border transition ${rowClass}">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-8 text-center font-extrabold text-base text-amber-300 shrink-0">${medal}</span>
+                <span class="font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                ${isMe ? '<span class="px-2 py-0.5 rounded-full bg-sky-300 text-slate-950 text-[11px] font-extrabold shrink-0">Vy</span>' : ''}
+              </div>
+              <span class="px-3 py-1 rounded-full ${i === 0 ? 'bg-amber-400/25 text-amber-200' : 'bg-sky-400/15 text-sky-200'} font-extrabold text-sm shrink-0">
+                ${p.score || 0} b.
+              </span>
+            </div>
+          `;
+        }).join('');
+      } else {
+        playerLeaderboardPanel.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // UDÁLOSTI
+    // =========================================================================
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      login(document.getElementById('username-input').value);
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', logout);
+    document.getElementById('reveal-question-btn').addEventListener('click', adminRevealQuestion);
+    document.getElementById('lock-round-btn').addEventListener('click', adminLockRound);
+    document.getElementById('reveal-answers-btn').addEventListener('click', adminToggleAnswersReveal);
+    document.getElementById('reveal-leaderboard-btn').addEventListener('click', adminToggleLeaderboardReveal);
+    document.getElementById('panel-reveal-leaderboard-btn').addEventListener('click', adminToggleLeaderboardReveal);
+    document.getElementById('new-round-btn').addEventListener('click', adminNewRound);
+    document.getElementById('reset-scores-btn').addEventListener('click', adminResetScores);
+
+    document.getElementById('show-names-toggle').addEventListener('change', (e) => {
+      adminToggleShowNames(e.target.checked);
+    });
+
+    document.getElementById('toggle-leaderboard-btn').addEventListener('click', () => {
+      document.getElementById('leaderboard-panel').classList.toggle('hidden');
+    });
+
+    document.getElementById('player-answer-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      playerSubmitAnswer(document.getElementById('player-answer-input').value);
+    });
+
+    // Start aplikace
+    createSnowflakes();
+    restoreUser();
+    initSync();
+    renderApp();
+  </script>
+</body>
+</html>
