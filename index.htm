@@ -137,7 +137,7 @@
       100% { transform: translateY(110vh) translateX(25px) rotate(360deg); }
     }
 
-    /* Zelený glow pro správnou odpověď */
+    /* Zelený glow pro obodovanou odpověď */
     .correct-card {
       border-color: rgba(52, 211, 153, 0.75) !important;
       background: linear-gradient(145deg, rgba(16, 185, 129, 0.18), rgba(15, 34, 58, 0.85)) !important;
@@ -259,7 +259,7 @@
         <div class="mt-6 pt-5 border-t border-sky-200/10 text-xs text-slate-400 flex items-start gap-2.5">
           <i class="fa-solid fa-circle-info text-sky-400 mt-0.5"></i>
           <p>
-            
+            Zadejte svou přezdívku nebo název týmu a vyčkejte na spuštění prvního kola.
           </p>
         </div>
       </div>
@@ -364,10 +364,9 @@
 
           <button id="reveal-answers-btn" class="px-5 py-3 rounded-2xl font-bold text-white bg-emerald-600/85 hover:bg-emerald-500 border border-emerald-400/40 transition flex items-center gap-2 cursor-pointer">
             <i class="fa-solid fa-sparkles"></i>
-            <span>Odkrýt odpovědi v grafice</span>
+            <span>Odkrýt odpovědi hráčům</span>
           </button>
 
-          <!-- Nové tlačítko pro odhalení žebříčku hráčům -->
           <button id="reveal-leaderboard-btn" class="px-5 py-3 rounded-2xl font-bold text-amber-100 bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/40 transition flex items-center gap-2 cursor-pointer">
             <i class="fa-solid fa-trophy"></i>
             <span>Odhalit žebříček hráčům</span>
@@ -389,15 +388,15 @@
               Přijaté odpovědi v reálném čase
             </h3>
             <p id="answers-subtitle" class="text-xs sm:text-sm text-slate-400 mt-0.5">
-              Kliknutím na hvězdičku u karty udělíte hráči +1 bod.
+              Odpovědi vidíte okamžitě. Kliknutím na číslo <strong class="text-slate-200">1–10</strong> udělíte hráči odpovídající počet bodů.
             </p>
           </div>
           <span id="answers-visibility-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800/80 border border-slate-600/40 text-slate-300">
-            Odpovědi skryté
+            Pro hráče: Skryté
           </span>
         </div>
 
-        <div id="admin-answers-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div id="admin-answers-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <!-- Karty odpovědí se generují dynamicky přes JS -->
         </div>
 
@@ -556,26 +555,18 @@
     /**
      * =========================================================================
      * KONFIGURACE FIREBASE REALTIME DATABASE
-     * -------------------------------------------------------------------------
-     * Pro živou hru přes internet na více telefonech vytvořte projekt ve
-     * Firebase Console (console.firebase.google.com), zapněte Realtime Database
-     * a vložte své údaje do objektu níže.
-     *
-     * Pokud necháte výchozí hodnoty ("VAS_API_KEY" apod.), aplikace se
-     * automaticky přepne do režimu "Demo (lokálně)" přes localStorage a
-     * BroadcastChannel – můžete ji hned otestovat ve dvou záložkách!
      * =========================================================================
      */
     const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAyVrfQ-CIUlxJpQ7TC7BadZs3aFj44bEc",
-  authDomain: "vanocni-hra-eeece.firebaseapp.com",
-  databaseURL: "https://vanocni-hra-eeece-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "vanocni-hra-eeece",
-  storageBucket: "vanocni-hra-eeece.firebasestorage.app",
-  messagingSenderId: "440276362935",
-  appId: "1:440276362935:web:2b0f7ebc396ec97518cf32",
-  measurementId: "G-T2PCQCLPK7"
-};
+      apiKey: "AIzaSyAyVrfQ-CIUlxJpQ7TC7BadZs3aFj44bEc",
+      authDomain: "vanocni-hra-eeece.firebaseapp.com",
+      databaseURL: "https://vanocni-hra-eeece-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "vanocni-hra-eeece",
+      storageBucket: "vanocni-hra-eeece.firebasestorage.app",
+      messagingSenderId: "440276362935",
+      appId: "1:440276362935:web:2b0f7ebc396ec97518cf32",
+      measurementId: "G-T2PCQCLPK7"
+    };
 
     const STORAGE_KEY_STATE = 'vanocni_kviz_state_v1';
     const STORAGE_KEY_USER = 'vanocni_kviz_user_v1';
@@ -592,7 +583,7 @@
       leaderboardRevealed: false,
       showNames: true,
       players: {},   // { "Jana": { name: "Jana", score: 0, joinedAt: ... } }
-      answers: {}    // { "Jana": { name: "Jana", text: "...", time: "20:15", isCorrect: false } }
+      answers: {}    // { "Jana": { name: "Jana", text: "...", time: "20:15", points: 0, isCorrect: false } }
     };
 
     let currentUser = null; // { name: string, isAdmin: boolean }
@@ -617,6 +608,18 @@
 
     function formatTimeNow() {
       return new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function formatPointsLabel(pts) {
+      if (pts === 1) return '+1 bod';
+      if (pts >= 2 && pts <= 4) return `+${pts} body`;
+      return `+${pts} bodů`;
+    }
+
+    function getAnswerPoints(ans) {
+      if (!ans) return 0;
+      if (typeof ans.points === 'number') return ans.points;
+      return ans.isCorrect ? 1 : 0;
     }
 
     function showToast(message) {
@@ -690,7 +693,6 @@
       }
 
       if (!useFirebase) {
-        // Načtení z localStorage
         try {
           const saved = localStorage.getItem(STORAGE_KEY_STATE);
           if (saved) gameState = normalizeState(JSON.parse(saved));
@@ -698,7 +700,6 @@
           gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
         }
 
-        // Propojení záložek v prohlížeči přes BroadcastChannel
         if ('BroadcastChannel' in window) {
           broadcastChannel = new BroadcastChannel(CHANNEL_NAME);
           broadcastChannel.onmessage = (event) => {
@@ -709,7 +710,6 @@
           };
         }
 
-        // Záložní posluchač storage eventu
         window.addEventListener('storage', (e) => {
           if (e.key === STORAGE_KEY_STATE && e.newValue) {
             gameState = normalizeState(JSON.parse(e.newValue));
@@ -828,7 +828,7 @@
       const next = JSON.parse(JSON.stringify(gameState));
       next.answersRevealed = !next.answersRevealed;
       saveState(next);
-      showToast(next.answersRevealed ? 'Odpovědi byly odkryty v grafice!' : 'Odpovědi byly skryty.');
+      showToast(next.answersRevealed ? 'Odpovědi byly odkryty hráčům!' : 'Odpovědi byly hráčům skryty.');
     }
 
     function adminToggleLeaderboardReveal() {
@@ -862,26 +862,30 @@
       saveState(next);
     }
 
-    function adminToggleCorrectAnswer(playerKey) {
+    function adminSetAnswerPoints(playerKey, newPoints) {
       const next = JSON.parse(JSON.stringify(gameState));
       const ans = next.answers[playerKey];
       if (!ans) return;
 
-      const wasCorrect = !!ans.isCorrect;
-      ans.isCorrect = !wasCorrect;
+      const prevPoints = getAnswerPoints(ans);
+      const targetPoints = prevPoints === newPoints ? 0 : Math.max(0, Math.min(10, Number(newPoints) || 0));
+      const diff = targetPoints - prevPoints;
+
+      ans.points = targetPoints;
+      ans.isCorrect = targetPoints > 0;
 
       if (!next.players[playerKey]) {
         next.players[playerKey] = { name: ans.name, score: 0, joinedAt: Date.now() };
       }
 
-      if (!wasCorrect) {
-        next.players[playerKey].score = (next.players[playerKey].score || 0) + 1;
-        showToast(`+1 bod pro hráče ${ans.name}!`);
-      } else {
-        next.players[playerKey].score = Math.max(0, (next.players[playerKey].score || 0) - 1);
-      }
-
+      next.players[playerKey].score = Math.max(0, (next.players[playerKey].score || 0) + diff);
       saveState(next);
+
+      if (targetPoints > 0) {
+        showToast(`${formatPointsLabel(targetPoints)} pro hráče ${ans.name}!`);
+      } else if (prevPoints > 0) {
+        showToast(`Body za toto kolo hráči ${ans.name} odebrány.`);
+      }
     }
 
     function adminResetScores() {
@@ -890,6 +894,7 @@
         next.players[k].score = 0;
       });
       Object.keys(next.answers).forEach((k) => {
+        next.answers[k].points = 0;
         next.answers[k].isCorrect = false;
       });
       saveState(next);
@@ -918,6 +923,7 @@
         name: currentUser.name,
         text: clean,
         time: formatTimeNow(),
+        points: 0,
         isCorrect: false
       };
       if (!next.players[key]) {
@@ -990,8 +996,8 @@
 
       const revealBtn = document.getElementById('reveal-answers-btn');
       revealBtn.innerHTML = gameState.answersRevealed
-        ? '<i class="fa-solid fa-eye-slash"></i><span>Skrýt odpovědi</span>'
-        : '<i class="fa-solid fa-sparkles"></i><span>Odkrýt odpovědi v grafice</span>';
+        ? '<i class="fa-solid fa-eye-slash"></i><span>Skrýt odpovědi hráčům</span>'
+        : '<i class="fa-solid fa-sparkles"></i><span>Odkrýt odpovědi hráčům</span>';
 
       // Stav odhalení žebříčku hráčům v admin ovládání
       const lbRevealBtn = document.getElementById('reveal-leaderboard-btn');
@@ -1027,14 +1033,14 @@
 
       const pill = document.getElementById('answers-visibility-pill');
       if (gameState.answersRevealed) {
-        pill.textContent = 'Odpovědi odkryté';
+        pill.textContent = 'Pro hráče: Odkryté';
         pill.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200';
       } else {
-        pill.textContent = 'Odpovědi skryté';
+        pill.textContent = 'Pro hráče: Skryté';
         pill.className = 'px-3 py-1 rounded-full text-xs font-bold bg-slate-800/80 border border-slate-600/40 text-slate-300';
       }
 
-      // Grid karet odpovědí
+      // Grid karet odpovědí (Admin vidí text vždy ihned!)
       const grid = document.getElementById('admin-answers-grid');
       const empty = document.getElementById('admin-no-answers');
 
@@ -1046,33 +1052,77 @@
         grid.innerHTML = answerKeys.map((key, idx) => {
           const ans = gameState.answers[key];
           const displayName = gameState.showNames ? escapeHtml(ans.name) : `Hráč #${idx + 1}`;
-          const isCorrect = !!ans.isCorrect;
+          const pts = getAnswerPoints(ans);
+          const hasPoints = pts > 0;
+
+          const pointButtonsHtml = Array.from({ length: 10 }, (_, i) => {
+            const val = i + 1;
+            const isSelected = pts === val;
+            return `
+              <button
+                type="button"
+                onclick="adminSetAnswerPoints('${key}', ${val})"
+                title="Udělit ${val} b. (opětovným kliknutím vynulujete)"
+                class="h-8 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-emerald-400 text-slate-950 shadow-md shadow-emerald-500/30 scale-[1.04]'
+                    : 'bg-slate-800/85 hover:bg-sky-400/25 text-slate-200 hover:text-white border border-slate-600/40'
+                }"
+              >
+                ${val}
+              </button>
+            `;
+          }).join('');
 
           return `
-            <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 animate-in transition-all ${isCorrect ? 'correct-card' : 'hover:border-sky-300/40'}">
-              <div class="flex items-start justify-between gap-3">
+            <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 animate-in transition-all ${hasPoints ? 'correct-card' : 'hover:border-sky-300/40'}">
+              <div class="flex items-start justify-between gap-2">
                 <div>
                   <p class="font-extrabold text-white text-base flex items-center gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full ${isCorrect ? 'bg-emerald-400' : 'bg-sky-400'}"></span>
+                    <span class="w-2.5 h-2.5 rounded-full ${hasPoints ? 'bg-emerald-400' : 'bg-sky-400'}"></span>
                     ${displayName}
                   </p>
-                  <p class="text-[11px] text-slate-400 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(ans.time)}</p>
+                  <p class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
+                    <span><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(ans.time)}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800/90 text-[10px] font-semibold ${gameState.answersRevealed ? 'text-emerald-300' : 'text-sky-300'}">
+                      ${gameState.answersRevealed ? 'Veřejná' : 'Jen admin'}
+                    </span>
+                  </p>
                 </div>
-                <button
-                  onclick="adminToggleCorrectAnswer('${key}')"
-                  title="Označit jako správnou (+1 bod)"
-                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${isCorrect ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25' : 'bg-slate-800/80 text-slate-300 hover:bg-amber-400/20 hover:text-amber-200 border border-slate-600/40'}"
-                >
-                  <i class="fa-solid fa-star"></i>
-                  <span>${isCorrect ? '+1' : 'Bod'}</span>
-                </button>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${
+                    hasPoints
+                      ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25'
+                      : 'bg-slate-800/80 text-slate-400 border border-slate-600/40'
+                  }">
+                    ${hasPoints ? formatPointsLabel(pts) : '0 b.'}
+                  </span>
+                  ${hasPoints ? `
+                    <button
+                      type="button"
+                      onclick="adminSetAnswerPoints('${key}', 0)"
+                      title="Vynulovat body za tuto odpověď"
+                      class="w-7 h-7 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-rose-200 text-xs flex items-center justify-center transition cursor-pointer"
+                    >
+                      <i class="fa-solid fa-xmark"></i>
+                    </button>
+                  ` : ''}
+                </div>
               </div>
 
               <div class="rounded-xl bg-slate-950/50 border border-sky-200/10 p-3.5 text-slate-100 text-sm sm:text-base font-medium leading-relaxed break-words">
-                ${gameState.answersRevealed
-                  ? escapeHtml(ans.text)
-                  : '<span class="text-slate-400 italic"><i class="fa-solid fa-lock mr-1.5 text-xs"></i>Skryto (klikněte na „Odkrýt odpovědi“)</span>'
-                }
+                ${escapeHtml(ans.text)}
+              </div>
+
+              <!-- Výběr bodů 1 až 10 -->
+              <div class="pt-1 border-t border-sky-200/10">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Udělit body (1–10):
+                </p>
+                <div class="grid grid-cols-5 gap-1.5">
+                  ${pointButtonsHtml}
+                </div>
               </div>
             </div>
           `;
@@ -1146,19 +1196,21 @@
         }
       }
 
-      // Výsledky kola pro hráče (jakmile admin odkryje odpovědi)
+      // Výsledky kola pro hráče (zobrazí se až poté, co admin odkryje odpovědi hráčům)
       if (gameState.answersRevealed && Object.keys(gameState.answers).length > 0) {
         resultsPanel.classList.remove('hidden');
         const list = document.getElementById('player-results-list');
         list.innerHTML = Object.values(gameState.answers).map((ans, idx) => {
           const name = gameState.showNames ? escapeHtml(ans.name) : `Hráč #${idx + 1}`;
+          const pts = getAnswerPoints(ans);
+          const hasPoints = pts > 0;
           return `
-            <div class="rounded-2xl px-4 py-3.5 border ${ans.isCorrect ? 'correct-card' : 'bg-slate-900/55 border-sky-200/10'} flex items-start justify-between gap-3">
+            <div class="rounded-2xl px-4 py-3.5 border ${hasPoints ? 'correct-card' : 'bg-slate-900/55 border-sky-200/10'} flex items-start justify-between gap-3">
               <div>
-                <p class="text-xs font-bold ${ans.isCorrect ? 'text-emerald-300' : 'text-sky-300'}">${name}</p>
+                <p class="text-xs font-bold ${hasPoints ? 'text-emerald-300' : 'text-sky-300'}">${name}</p>
                 <p class="text-white text-sm sm:text-base mt-0.5">${escapeHtml(ans.text)}</p>
               </div>
-              ${ans.isCorrect ? '<span class="text-emerald-300 text-xs font-extrabold whitespace-nowrap"><i class="fa-solid fa-star mr-1"></i>+1 bod</span>' : ''}
+              ${hasPoints ? `<span class="text-emerald-300 text-xs font-extrabold whitespace-nowrap"><i class="fa-solid fa-star mr-1"></i>${formatPointsLabel(pts)}</span>` : ''}
             </div>
           `;
         }).join('');
